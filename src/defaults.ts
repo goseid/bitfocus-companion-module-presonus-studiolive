@@ -1,8 +1,8 @@
-import type { CompanionVariableDefinition } from '@companion-module/base'
+import type { VariableEntry } from './types/Variables'
 import generateMixes from './mixes'
 import generateChannelSelectEntries from './util/channelUtils'
 
-const consoleStateVariables: Array<CompanionVariableDefinition> = [
+const consoleStateVariables: Array<VariableEntry> = [
     {
         variableId: 'console_model',
         name: "Console Model",

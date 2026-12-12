@@ -64,7 +64,6 @@ export function generateRecallFilterActionOptions(
 	title: string,
 	filters: RecallFilterDefinition[],
 	visibleExpression?: string,
-	visibleKey?: string,
 ): SomeCompanionActionInputField[] {
 	const heading: CompanionInputFieldStaticText = {
 		type: "static-text",
@@ -72,7 +71,6 @@ export function generateRecallFilterActionOptions(
 		label: title,
 		value: `Override ${title.toLowerCase()} for this recall, or leave each one at Keep current.`,
 		isVisibleExpression: visibleExpression,
-		isVisible: visibleKey ? (options) => options[visibleKey] === "override" : undefined,
 	};
 
 	return [
@@ -84,7 +82,6 @@ export function generateRecallFilterActionOptions(
 			choices: FILTER_OVERRIDE_CHOICES,
 			default: "keep",
 			isVisibleExpression: visibleExpression,
-			isVisible: visibleKey ? (options) => options[visibleKey] === "override" : undefined,
 		})),
 	];
 }

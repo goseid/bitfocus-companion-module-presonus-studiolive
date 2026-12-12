@@ -1,8 +1,5 @@
-import type {
-	CompanionInputFieldDropdown,
-	CompanionVariableDefinition,
-	DropdownChoice,
-} from "@companion-module/base";
+import type { CompanionInputFieldDropdown, DropdownChoice } from "@companion-module/base";
+import type { VariableEntry } from "../types/Variables";
 import { parseChannelString, type ChannelSelector } from "@featherbear/presonus-studiolive-api";
 
 export const INPUT_ROUTING_CHOICES: DropdownChoice[] = [
@@ -67,7 +64,7 @@ export function filterLineChannelChoices(channels: DropdownChoice[]): DropdownCh
 		if (!channel.id) return true;
 
 		try {
-			const [type] = JSON.parse(channel.id);
+			const [type] = JSON.parse(String(channel.id));
 			return type === "LINE";
 		} catch {
 			return false;
@@ -75,7 +72,7 @@ export function filterLineChannelChoices(channels: DropdownChoice[]): DropdownCh
 	});
 }
 
-export function generateInputRoutingVariableDefinitions(lineCount: number): CompanionVariableDefinition[] {
+export function generateInputRoutingVariableDefinitions(lineCount: number): VariableEntry[] {
 	return Array.from({ length: lineCount }, (_, idx) => ({
 		variableId: `console_ch${idx + 1}_inputsrc`,
 		name: `Channel ${idx + 1} Input Routing`,

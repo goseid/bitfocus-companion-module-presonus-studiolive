@@ -5,13 +5,16 @@ import { FunctionDebouncer } from "./util/FunctionDebouncer";
 
 import type {
 	CompanionInputFieldStaticText,
-	CompanionVariableDefinition,
+	CompanionStaticUpgradeScript,
+	CompanionVariableDefinitions,
+	InstanceTypes,
 	SomeCompanionConfigField,
 } from "@companion-module/base";
-import { runEntrypoint, InstanceBase, InstanceStatus, Regex } from "@companion-module/base";
+import { InstanceBase, InstanceStatus, Regex } from "@companion-module/base";
 
 import DEFAULTS from "./defaults";
 import type ConfigType from "./types/Config";
+import type { VariableEntry } from "./types/Variables";
 
 import generateActions_channels from "./actions/channels";
 import generateActions_projectScenes from "./actions/projectScenes";
@@ -42,10 +45,22 @@ import { customAlphabet } from "nanoid/non-secure";
 
 const mid = customAlphabet("ABCDEFGH", 10);
 
-class Instance extends InstanceBase<ConfigType> {
+export interface ModuleTypes extends InstanceTypes {
+	config: ConfigType;
+	secrets: undefined;
+}
+
+/**
+ * Convert the module's internal list of variables into the keyed object which Companion expects
+ */
+function toVariableDefinitions(variables: VariableEntry[]): CompanionVariableDefinitions {
+	return Object.fromEntries(variables.map((variable) => [variable.variableId, { name: variable.name }]));
+}
+
+class Instance extends InstanceBase<ModuleTypes> {
 	client: StudioLiveAPI;
-	consoleStateVariables: Array<CompanionVariableDefinition & { resolver: string; fallback: any }>;
-	inputRoutingVariableDefinitions: CompanionVariableDefinition[];
+	consoleStateVariables: Array<VariableEntry & { resolver: string; fallback: any }>;
+	inputRoutingVariableDefinitions: VariableEntry[];
 	projectSceneCache: Array<{
 		projectName: string;
 		projectTitle: string;
@@ -61,7 +76,7 @@ class Instance extends InstanceBase<ConfigType> {
 	intervals: NodeJS.Timeout[];
 	levelTransitionTimers: Map<string, NodeJS.Timeout>;
 
-	constructor(internal) {
+	constructor(internal: unknown) {
 		super(internal);
 		this.inputRoutingVariableDefinitions = [];
 		this.projectSceneCache = [];
@@ -70,28 +85,11 @@ class Instance extends InstanceBase<ConfigType> {
 		this.levelTransitionTimers = new Map();
 	}
 
-	checkFeedbacks(...feedbackTypes: (keyof ReturnType<typeof generateFeedback>)[]): void {
-		super.checkFeedbacks(...feedbackTypes);
-	}
-
-	checkAllFeedbacks(): void {
-		this.checkFeedbacks("CurrentProjectOrScene");
-		this.checkFeedbacks("ProjectFilterStatus");
-		this.checkFeedbacks("SceneFilterStatus");
-		this.checkFeedbacks("ChannelMute");
-		this.checkFeedbacks("ChannelSolo");
-		this.checkFeedbacks("ChannelGate");
-		this.checkFeedbacks("ChannelEq");
-		this.checkFeedbacks("ChannelComp");
-		this.checkFeedbacks("ChannelLimiter");
-		this.checkFeedbacks("ChannelSelect");
-		this.checkFeedbacks("ChannelInputRouting");
-		this.checkFeedbacks("ChannelColour");
-		this.checkFeedbacks("ChannelIconImage");
-		this.checkFeedbacks("ChannelLink");
-		this.checkFeedbacks("ChannelLevel");
-		this.checkFeedbacks("ChannelPan");
-		this.checkFeedbacks("MuteGroupState");
+	checkFeedbacks(
+		feedbackType: keyof ReturnType<typeof generateFeedback>,
+		...feedbackTypes: (keyof ReturnType<typeof generateFeedback>)[]
+	): void {
+		super.checkFeedbacks(feedbackType, ...feedbackTypes);
 	}
 
 	#toFloat(value: number): Buffer {
@@ -466,10 +464,10 @@ class Instance extends InstanceBase<ConfigType> {
 		return true;
 	}
 
-	buildConsoleVariableDefinitions(channelCounts: ChannelCount): CompanionVariableDefinition[] {
+	buildConsoleVariableDefinitions(channelCounts: ChannelCount): VariableEntry[] {
 		const perChannelVariables = this.getAllChannelSelectors().flatMap((selector) => {
 			const base = this.getChannelVariableBase(selector);
-			const variables: CompanionVariableDefinition[] = [
+			const variables: VariableEntry[] = [
 				{ variableId: `console_${base}_name`, name: `${base} Name` },
 				{ variableId: `console_${base}_display_name`, name: `${base} Display Name` },
 				{ variableId: `console_${base}_mute`, name: `${base} Mute` },
@@ -507,7 +505,7 @@ class Instance extends InstanceBase<ConfigType> {
 
 		const lineSendVariables = Array.from({ length: channelCounts.LINE ?? 0 }, (_, index) => {
 			const channel = index + 1;
-			const variables: CompanionVariableDefinition[] = [];
+			const variables: VariableEntry[] = [];
 
 			for (let aux = 1; aux <= (channelCounts.AUX ?? 0); aux++) {
 				variables.push({
@@ -726,13 +724,14 @@ class Instance extends InstanceBase<ConfigType> {
 		const channels = generateChannelSelectEntries(this.client.channelCounts);
 		const mixes = generateMixes(this.client.channelCounts);
 		this.inputRoutingVariableDefinitions = generateInputRoutingVariableDefinitions(this.client.channelCounts.LINE ?? 0);
-		this.setVariableDefinitions(this.buildConsoleVariableDefinitions(this.client.channelCounts));
+		this.setVariableDefinitions(toVariableDefinitions(this.buildConsoleVariableDefinitions(this.client.channelCounts)));
 
 		const actions_channels = generateActions_channels.call(this, channels, mixes);
 		this.setActionDefinitions({ ...actions_channels });
 
 		this.setFeedbackDefinitions(generateFeedback.call(this, channels, mixes));
-		this.setPresetDefinitions(generatePreset.call(this, channels, mixes));
+		const { structure, presets } = generatePreset.call(this, channels, mixes);
+		this.setPresetDefinitions(structure, presets);
 
 		this.checkAllFeedbacks();
 
@@ -847,11 +846,13 @@ class Instance extends InstanceBase<ConfigType> {
 				});
 			}
 
-			this.setVariableDefinitions([
-				...DEFAULTS.consoleStateVariables,
-				...this.inputRoutingVariableDefinitions,
-				...this.consoleStateVariables,
-			]);
+			this.setVariableDefinitions(
+				toVariableDefinitions([
+					...DEFAULTS.consoleStateVariables,
+					...this.inputRoutingVariableDefinitions,
+					...this.consoleStateVariables,
+				]),
+			);
 		}
 
 		try {
@@ -913,4 +914,4 @@ class Instance extends InstanceBase<ConfigType> {
 
 export default Instance;
 
-runEntrypoint(Instance, []);
+export const UpgradeScripts: CompanionStaticUpgradeScript<ConfigType>[] = [];

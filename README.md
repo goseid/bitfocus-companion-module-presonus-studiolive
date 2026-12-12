@@ -2,6 +2,11 @@
 
 > Uses the [`@featherbear/presonus-studiolive-api`](https://featherbear.cc/presonus-studiolive-api/) package to provide a Bitfocus Companion module
 
+## Requirements
+
+This version uses the Companion module API 2 and needs Bitfocus Companion 5.1 or newer.  
+For older versions of Companion, use the [v1.6.2 release](https://github.com/featherbear/bitfocus-companion-module-presonus-studiolive/releases/tag/v1.6.2).
+
 ## Installation
 
 [[YouTube video](https://youtu.be/f7YAjYK5sMM)]

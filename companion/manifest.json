@@ -3,6 +3,7 @@
 	"manufacturer": "PreSonus",
 	"shortname": "presonus-studiolive",
 	"description": "PreSonus StudioLive Series III integration for Bitfocus Companion",
+	"type": "connection",
 	"id": "bitfocus-presonus-studiolive",
 	"name": "bitfocus-presonus-studiolive",
 	"version": "0.0.0",

@@ -37,15 +37,14 @@ const withChannelSelector = function (fn: (
     }) satisfies CompanionActionDefinition['callback']
 }
 
-async function resolveNumericOption(
-	context: Parameters<CompanionActionDefinition['callback']>[1],
-	rawValue: unknown,
-	useVariables: boolean,
-): Promise<number | null> {
+/**
+ * Companion resolves any variables and expressions before the action runs,
+ * so the value only needs to be checked and converted here
+ */
+function resolveNumericOption(rawValue: unknown): number | null {
 	if (rawValue === undefined || rawValue === null || rawValue === "") return null
 
-	const resolved = useVariables ? await context.parseVariablesInString(String(rawValue)) : String(rawValue)
-	const value = Number(resolved)
+	const value = Number(rawValue)
 	return Number.isFinite(value) ? value : null
 }
 
@@ -112,12 +111,16 @@ export default function generateActions_channels(
 		id: "use_percentage",
 		label: "Use Percentage",
 		default: false,
+		// Other options use this to decide their visibility, which is only possible for non-expression fields
+		disableAutoExpression: true,
 	}
 	const useVariablesOption = {
 		type: "checkbox" as const,
 		id: "level_use_variables",
 		label: "Use Variables for Level / Adjust (dB / %)",
 		default: false,
+		// Other options use this to decide their visibility, which is only possible for non-expression fields
+		disableAutoExpression: true,
 	}
     const channelPresetOptions = {
 		label: "Channel preset",
@@ -572,7 +575,7 @@ export default function generateActions_channels(
 					: action.options.use_percentage === true
 						? action.options.level
 						: action.options.db_level
-				const resolved = await resolveNumericOption(context, rawValue, useVariables)
+				const resolved = resolveNumericOption(rawValue)
 				if (resolved === null) return
 
 				const targetLevel = action.options.use_percentage === true
@@ -643,7 +646,7 @@ export default function generateActions_channels(
 					: action.options.use_percentage === true
 						? action.options.delta
 						: action.options.db_delta
-				const resolved = await resolveNumericOption(context, rawValue, useVariables)
+				const resolved = resolveNumericOption(rawValue)
 				if (resolved === null) return
 
 				if (action.options.use_percentage === true) {

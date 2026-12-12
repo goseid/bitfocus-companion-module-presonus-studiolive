@@ -16,7 +16,6 @@ export default function generateActions_projectScenes(this: Instance, project_sc
 	const restoreFiltersKey = "restore_previous_filters";
 	const allFilters = [...PROJECT_FILTER_DEFINITIONS, ...SCENE_FILTER_DEFINITIONS];
 	const showFilterOptionsExpression = `$(options:${filterHandlingKey}) == "override"`;
-	const showRestoreFiltersExpression = `$(options:${filterHandlingKey}) == "override" && $(options:${key}) != ""`;
 
 	const collectFilterOverrides = (filters: RecallFilterDefinition[], options): Array<[RecallFilterDefinition, boolean]> => {
 		return filters.flatMap((filter) => {
@@ -47,6 +46,8 @@ export default function generateActions_projectScenes(this: Instance, project_sc
 						{ id: "override", label: "Set filters" },
 					],
 					default: "current",
+					// Other options use this to decide their visibility, which is only possible for non-expression fields
+					disableAutoExpression: true,
 				},
 				{
 					label: "Restore previous filters after load",
@@ -57,20 +58,17 @@ export default function generateActions_projectScenes(this: Instance, project_sc
 						{ id: "yes", label: "Yes" },
 					],
 					default: "no",
-					isVisibleExpression: showRestoreFiltersExpression,
-					isVisible: (options) => options[filterHandlingKey] === "override" && !!options[key],
+					isVisibleExpression: showFilterOptionsExpression,
 				},
 				...generateRecallFilterActionOptions(
 					"Project Filters",
 					PROJECT_FILTER_DEFINITIONS,
 					showFilterOptionsExpression,
-					filterHandlingKey,
 				),
 				...generateRecallFilterActionOptions(
 					"Scene Filters",
 					SCENE_FILTER_DEFINITIONS,
 					showFilterOptionsExpression,
-					filterHandlingKey,
 				),
 			],
 			callback: async (action, context) => {

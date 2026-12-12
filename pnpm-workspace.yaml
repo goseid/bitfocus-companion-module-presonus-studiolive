@@ -1,3 +1,8 @@
 allowBuilds:
   '@swc/core': true
-  dtrace-provider: false
+  esbuild: false
+
+# bunyan (used by the StudioLive API) optionally loads this native tracing addon.
+# It is never built here, and it breaks bundling when present
+ignoredOptionalDependencies:
+  - dtrace-provider

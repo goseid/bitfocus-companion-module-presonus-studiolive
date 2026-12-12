@@ -349,6 +349,7 @@ export default function generateFeedback(
             options: [
                 colourChannelSelectOptions
             ],
+            affectedProperties: ['bgcolor'],
 
             callback: withChannelSelector((feedback, context, channel) => {
                 const colour = this.getChannelColourHex(channel)
@@ -373,6 +374,7 @@ export default function generateFeedback(
             options: [
                 iconChannelSelectOptions,
             ],
+            affectedProperties: ['png64', 'pngalignment'],
             callback: withChannelSelector(async (feedback, context, channel) => {
                 const iconId = String(this.client.state.get(`${parseChannelString(channel).replaceAll('/', '.')}.iconid`) || '')
                 const png64 = await getChannelIconPng64(iconId, this.getChannelColourHex(channel))

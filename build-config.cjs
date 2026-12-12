@@ -1,5 +1,3 @@
 module.exports = {
-	externals: {
-		'@resvg/resvg-wasm': 'commonjs @resvg/resvg-wasm',
-	},
+	externals: ['@resvg/resvg-wasm'],
 }

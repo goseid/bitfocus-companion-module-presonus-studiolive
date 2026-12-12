@@ -1,12 +1,16 @@
-import type { CompanionPresetDefinitions, DropdownChoice } from "@companion-module/base";
+import type { CompanionPresetDefinitions, CompanionPresetSection, DropdownChoice } from "@companion-module/base";
 import { combineRgb } from "@companion-module/base";
 import type { GeneratedChannelActions } from "./actions/channels";
 import type { FeedbackDefinitions } from "./feedbacks";
 import type Instance from "./index";
 
-export default function generatePreset(this: Instance, channels: DropdownChoice[], mixes: DropdownChoice[]) {
-	const presets: CompanionPresetDefinitions & {
-		[id: string]: {
+export default function generatePreset(
+	this: Instance,
+	channels: DropdownChoice[],
+	mixes: DropdownChoice[],
+): { structure: CompanionPresetSection[]; presets: CompanionPresetDefinitions } {
+	const presets: {
+		[id: string]: CompanionPresetDefinitions[string] & {
 			feedbacks: { feedbackId: keyof FeedbackDefinitions }[];
 			steps: {
 				down: { actionId: keyof GeneratedChannelActions }[];
@@ -14,6 +18,8 @@ export default function generatePreset(this: Instance, channels: DropdownChoice[
 			}[];
 		};
 	} = {};
+	const mutePresetIds: string[] = [];
+	const soloPresetIds: string[] = [];
 
 	const getChannelDisplayVariable = (channel: DropdownChoice): string => {
 		if (!channel.id) return channel.label;
@@ -30,9 +36,9 @@ export default function generatePreset(this: Instance, channels: DropdownChoice[
 	for (const channel of channels.slice(1)) {
 		const channelText = getChannelDisplayVariable(channel);
 
+		mutePresetIds.push("toggle_mute-" + channel.id);
 		presets["toggle_mute-" + channel.id] = {
-			type: "button",
-			category: "Mute / Unmute Channel",
+			type: "simple",
 			name: `Mute ${channel.label}`,
 			feedbacks: [
 				{
@@ -75,9 +81,9 @@ export default function generatePreset(this: Instance, channels: DropdownChoice[
 			},
 		};
 
+		soloPresetIds.push("toggle_solo-" + channel.id);
 		presets["toggle_solo-" + channel.id] = {
-			type: "button",
-			category: "Solo / Unsolo Channel",
+			type: "simple",
 			name: `Solo ${channel.label}`,
 			feedbacks: [
 				{
@@ -120,5 +126,18 @@ export default function generatePreset(this: Instance, channels: DropdownChoice[
 		};
 	}
 
-	return presets;
+	const structure: CompanionPresetSection[] = [
+		{
+			id: "mute",
+			name: "Mute / Unmute Channel",
+			definitions: mutePresetIds,
+		},
+		{
+			id: "solo",
+			name: "Solo / Unsolo Channel",
+			definitions: soloPresetIds,
+		},
+	];
+
+	return { structure, presets };
 }

@@ -146,15 +146,20 @@ const CHANNEL_ICON_LABELS = new Map(
 	CHANNEL_ICON_CHOICES.filter((choice) => choice.id && choice.label).map((choice) => [String(choice.id), String(choice.label)]),
 );
 
+/**
+ * Packaged builds define `__dirname` for us, but it does not exist when running the transpiled ES modules directly
+ */
+const moduleDir = typeof __dirname !== "undefined" ? __dirname : import.meta.dirname;
+
 const channelIconPng64Cache = new Map<string, string | null>();
 let resvgWasmInitialisation: Promise<void> | undefined;
 
 function initialiseResvgWasm(): Promise<void> {
 	if (!resvgWasmInitialisation) {
 		const wasmPath = [
-			path.resolve(__dirname, "node_modules/@resvg/resvg-wasm/index_bg.wasm"),
-			path.resolve(__dirname, "../node_modules/@resvg/resvg-wasm/index_bg.wasm"),
-			path.resolve(__dirname, "../../node_modules/@resvg/resvg-wasm/index_bg.wasm"),
+			path.resolve(moduleDir, "node_modules/@resvg/resvg-wasm/index_bg.wasm"),
+			path.resolve(moduleDir, "../node_modules/@resvg/resvg-wasm/index_bg.wasm"),
+			path.resolve(moduleDir, "../../node_modules/@resvg/resvg-wasm/index_bg.wasm"),
 			path.resolve(process.cwd(), "node_modules/@resvg/resvg-wasm/index_bg.wasm"),
 		].find(fs.existsSync);
 		if (!wasmPath) throw new Error("Could not locate the resvg WebAssembly binary");
@@ -168,9 +173,9 @@ function initialiseResvgWasm(): Promise<void> {
 function resolveChannelIconPath(iconId: string, label: string): string | undefined {
 	const relativePaths = [`${iconId}.svg`, `${label}.svg`];
 	const roots = [
-		path.resolve(__dirname, "companion/icons/studiolive"),
-		path.resolve(__dirname, "../companion/icons/studiolive"),
-		path.resolve(__dirname, "../../companion/icons/studiolive"),
+		path.resolve(moduleDir, "companion/icons/studiolive"),
+		path.resolve(moduleDir, "../companion/icons/studiolive"),
+		path.resolve(moduleDir, "../../companion/icons/studiolive"),
 		path.resolve(process.cwd(), "companion/icons/studiolive"),
 	];
 	const candidates = roots.flatMap((root) => relativePaths.map((relativePath) => path.resolve(root, relativePath)));
