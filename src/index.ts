@@ -5,7 +5,6 @@ import { FunctionDebouncer } from "./util/FunctionDebouncer";
 
 import type {
 	CompanionInputFieldStaticText,
-	CompanionStaticUpgradeScript,
 	CompanionVariableDefinitions,
 	InstanceTypes,
 	SomeCompanionConfigField,
@@ -21,6 +20,7 @@ import generateActions_projectScenes from "./actions/projectScenes";
 
 import generateFeedback from "./feedbacks";
 import generatePreset from "./presets";
+import { UpgradeScripts } from "./upgrades";
 import generateChannelSelectEntries, {
 	getChannelPacketPath,
 	getChannelStatePath,
@@ -914,4 +914,4 @@ class Instance extends InstanceBase<ModuleTypes> {
 
 export default Instance;
 
-export const UpgradeScripts: CompanionStaticUpgradeScript<ConfigType>[] = [];
+export { UpgradeScripts };

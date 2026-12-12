@@ -114,14 +114,6 @@ export default function generateActions_channels(
 		// Other options use this to decide their visibility, which is only possible for non-expression fields
 		disableAutoExpression: true,
 	}
-	const useVariablesOption = {
-		type: "checkbox" as const,
-		id: "level_use_variables",
-		label: "Use Variables for Level / Adjust (dB / %)",
-		default: false,
-		// Other options use this to decide their visibility, which is only possible for non-expression fields
-		disableAutoExpression: true,
-	}
     const channelPresetOptions = {
 		label: "Channel preset",
 		type: "dropdown" as const,
@@ -543,10 +535,11 @@ export default function generateActions_channels(
 				channelSelectOptions,
 				mixSelectOptions,
 				usePercentageOption,
-				useVariablesOption,
 				{
 					...generateLinearLevelOption("level", "Level (%)", 72),
-					isVisibleExpression: '$(options:use_percentage) == true && $(options:level_use_variables) != true',
+					isVisibleExpression: '$(options:use_percentage) == true',
+					// Out of range values from an expression get clamped, rather than the action being skipped
+					allowInvalidValues: true,
 				},
 				{
 					label: "Level (dB)",
@@ -556,25 +549,15 @@ export default function generateActions_channels(
 					min: -84,
 					max: 10,
 					range: true,
-					isVisibleExpression: '$(options:use_percentage) != true && $(options:level_use_variables) != true',
-				},
-				{
-					label: "Level / Adjust Variable",
-					type: "textinput",
-					id: "level_variables",
-					default: "",
-					useVariables: true,
-					isVisibleExpression: '$(options:level_use_variables) == true',
+					isVisibleExpression: '$(options:use_percentage) != true',
+					allowInvalidValues: true,
 				},
 				generateTransitionPeriodOption(0),
 			],
 			callback: withChannelSelector(async (action, context, channel) => {
-				const useVariables = action.options.level_use_variables === true
-				const rawValue = useVariables
-					? action.options.level_variables
-					: action.options.use_percentage === true
-						? action.options.level
-						: action.options.db_level
+				const rawValue = action.options.use_percentage === true
+					? action.options.level
+					: action.options.db_level
 				const resolved = resolveNumericOption(rawValue)
 				if (resolved === null) return
 
@@ -593,14 +576,12 @@ export default function generateActions_channels(
 				if (action.options.use_percentage === true) {
 					return {
 						...action.options,
-						level_use_variables: false,
 						level: Math.round(currentLevel * 10) / 10,
 					}
 				}
 
 				return {
 					...action.options,
-					level_use_variables: false,
 					db_level: this.linearLevelToDb(currentLevel) ?? -84,
 				}
 			},
@@ -612,12 +593,9 @@ export default function generateActions_channels(
 				mixSelectOptions,
 				usePercentageOption,
 				{
-					...useVariablesOption,
-					id: "delta_use_variables",
-				},
-				{
 					...generateSignedLevelDeltaOption("delta", "Adjust (%)", 5),
-					isVisibleExpression: '$(options:use_percentage) == true && $(options:delta_use_variables) != true',
+					isVisibleExpression: '$(options:use_percentage) == true',
+					allowInvalidValues: true,
 				},
 				{
 					label: "Adjust (dB)",
@@ -627,25 +605,15 @@ export default function generateActions_channels(
 					min: -94,
 					max: 94,
 					range: true,
-					isVisibleExpression: '$(options:use_percentage) != true && $(options:delta_use_variables) != true',
-				},
-				{
-					label: "Level / Adjust Variable",
-					type: "textinput",
-					id: "delta_variables",
-					default: "",
-					useVariables: true,
-					isVisibleExpression: '$(options:delta_use_variables) == true',
+					isVisibleExpression: '$(options:use_percentage) != true',
+					allowInvalidValues: true,
 				},
 				generateTransitionPeriodOption(0),
 			],
 			callback: withChannelSelector(async (action, context, channel) => {
-				const useVariables = action.options.delta_use_variables === true
-				const rawValue = useVariables
-					? action.options.delta_variables
-					: action.options.use_percentage === true
-						? action.options.delta
-						: action.options.db_delta
+				const rawValue = action.options.use_percentage === true
+					? action.options.delta
+					: action.options.db_delta
 				const resolved = resolveNumericOption(rawValue)
 				if (resolved === null) return
 
