@@ -1,4 +1,11 @@
-import { MessageCode, Client as StudioLiveAPI, type ChannelCount, type ChannelSelector } from "@featherbear/presonus-studiolive-api";
+import {
+	MessageCode,
+	Client as StudioLiveAPI,
+	parseChannelString,
+	type ChannelCount,
+	type ChannelSelector,
+	type ChannelTypes,
+} from "@featherbear/presonus-studiolive-api";
 import generateMixes from "./mixes";
 
 import { FunctionDebouncer } from "./util/FunctionDebouncer";
@@ -45,6 +52,9 @@ import { customAlphabet } from "nanoid/non-secure";
 
 const mid = customAlphabet("ABCDEFGH", 10);
 
+/** The channel types whose aux mutes follow their main mute in the console's "Main Mutes Auxes" mode */
+const AUX_MUTE_LINKED_TYPES: ChannelTypes[] = ["LINE", "RETURN", "FXRETURN"];
+
 export interface ModuleTypes extends InstanceTypes {
 	config: ConfigType;
 	secrets: undefined;
@@ -75,6 +85,8 @@ class Instance extends InstanceBase<ModuleTypes> {
 	}>;
 	intervals: NodeJS.Timeout[];
 	levelTransitionTimers: Map<string, NodeJS.Timeout>;
+	/** The last known main mute of each input channel, to spot when one changes */
+	mainMuteCache: Map<string, boolean> = new Map();
 
 	constructor(internal: unknown) {
 		super(internal);
@@ -239,14 +251,21 @@ class Instance extends InstanceBase<ModuleTypes> {
 	}
 
 	getChannelLevel(selector: ChannelSelector): number | null {
-		const directLevel = this.client.getLevel(selector);
-		if (typeof directLevel === "number") return this.normaliseLevelValue(directLevel);
-		if (Buffer.isBuffer(directLevel)) return this.normaliseLevelValue(directLevel.readFloatLE());
+		const level = this.getNumericState(getChannelPacketPath(selector));
+		if (level === null || Number.isNaN(level)) return null;
 
-		const packetPath = getChannelPacketPath(selector);
-		return this.normaliseLevelValue(
-			this.getNumericState(packetPath) ?? this.getNumericState(packetPath.replaceAll("/", ".")),
-		);
+		// The state holds fader levels as 0 to 100, and send levels as 0 to 1
+		return selector.mixType ? level * 100 : level;
+	}
+
+	/**
+	 * Level formatted for display on a button, in decibels
+	 */
+	getChannelLevelText(selector: ChannelSelector): string {
+		const db = this.linearLevelToDb(this.getChannelLevel(selector));
+		if (db === null) return "";
+		if (db <= -84) return "Off";
+		return `${db > 0 ? "+" : ""}${db.toFixed(1)} dB`;
 	}
 
 	getChannelPan(selector: ChannelSelector): number | null {
@@ -308,26 +327,27 @@ class Instance extends InstanceBase<ModuleTypes> {
 			this.levelTransitionTimers.delete(packetPath);
 		}
 
-		if (!duration) {
-			return this.client.setChannelVolumeLinear(selector, level, 0);
-		}
-
-		const currentLevel = this.getChannelLevel(selector);
-		if (currentLevel === null) {
-			return this.client.setChannelVolumeLinear(selector, level, 0);
-		}
-
-		if (Math.abs(currentLevel - level) < 0.001) {
-			return Promise.resolve(null);
-		}
-
+		// Levels are sent here rather than through the API client, which stores send levels on a different scale
+		// to the one the console reports them in. That made a send level of 1% read back as 100%
+		const isSend = !!selector.mixType;
 		const sendLevel = (nextLevel: number) => {
 			(this.client as any)._sendPacket(
 				MessageCode.ParamValue,
 				Buffer.concat([Buffer.from(`${packetPath}\x00\x00\x00`), this.#toFloat(nextLevel / 100)]),
 			);
-			this.client.state.set(packetPath, nextLevel / 100);
+			this.client.state.set(packetPath, isSend ? nextLevel / 100 : nextLevel);
+			this.checkFeedbacks("ChannelLevel", "ChannelLevelValue");
 		};
+
+		const currentLevel = this.getChannelLevel(selector);
+		if (!duration || currentLevel === null) {
+			sendLevel(level);
+			return Promise.resolve(null);
+		}
+
+		if (Math.abs(currentLevel - level) < 0.001) {
+			return Promise.resolve(null);
+		}
 
 		const stepMs = 40;
 		const steps = Math.max(1, Math.ceil(duration / stepMs));
@@ -353,6 +373,72 @@ class Instance extends InstanceBase<ModuleTypes> {
 
 			tick();
 		});
+	}
+
+	/**
+	 * The console's "Link Aux Mutes" setting: Unlinked, Main Mutes Auxes, All Aux Mute Link, Global Mute Link
+	 */
+	isMainMutesAuxesMode(): boolean {
+		const mode = this.getNumericState("global.auxmutemode");
+		return mode !== null && Math.abs(mode - 1 / 3) < 0.1;
+	}
+
+	syncMainMuteCache(): void {
+		this.mainMuteCache.clear();
+		for (const selector of this.getAllChannelSelectors()) {
+			if (!AUX_MUTE_LINKED_TYPES.includes(selector.type)) continue;
+			const path = parseChannelString(selector);
+			this.mainMuteCache.set(path, !!this.getBooleanState(`${path}/mute`));
+		}
+	}
+
+	/**
+	 * In "Main Mutes Auxes" mode, muting an input in the main mix mutes it in every aux mix, and unmuting it
+	 * unmutes it in every aux mix. The console does not report those aux changes, so they get mirrored here.
+	 */
+	handleParamChange(name: unknown): void {
+		const match = typeof name === "string" ? /^(\w+)[/.]ch(\d+)[/.]mute$/.exec(name) : null;
+		if (!match) return;
+
+		const path = `${match[1]}/ch${match[2]}`;
+		if (!this.mainMuteCache.has(path)) return;
+
+		const muted = !!this.getBooleanState(`${path}/mute`);
+		if (this.mainMuteCache.get(path) === muted) return;
+		this.mainMuteCache.set(path, muted);
+
+		if (!this.isMainMutesAuxesMode()) return;
+		for (let aux = 1; aux <= (this.client.channelCounts?.AUX ?? 0); aux++) {
+			this.client.state.set(`${path}/assign_aux${aux}`, !muted);
+		}
+	}
+
+	/**
+	 * Mute or unmute a channel, or its send to a mix
+	 */
+	setChannelMute(selector: ChannelSelector, mode: "on" | "off" | "toggle"): void {
+		const muted = mode === "toggle" ? !this.client.getMute(selector) : mode === "on";
+		this.client.setMute(selector, muted);
+
+		// The console only reports a change back when the value is new to it, so keep our copy in step ourselves
+		const path = parseChannelString(selector);
+		if (selector.mixType) {
+			this.client.state.set(`${path}/assign_${selector.mixType.toLowerCase()}${selector.mixNumber}`, !muted);
+		} else {
+			this.client.state.set(`${path}/mute`, muted);
+			this.handleParamChange(`${path}/mute`);
+		}
+
+		this.checkFeedbacks("ChannelMute", "ChannelSendMutedByMain");
+	}
+
+	/**
+	 * Whether a send is muted because the channel is muted in the main mix
+	 */
+	isSendMutedByMain(selector: ChannelSelector): boolean {
+		if (!selector.mixType) return false;
+		const main = { type: selector.type, channel: selector.channel } as ChannelSelector;
+		return !!this.client.getMute(selector) && !!this.client.getMute(main);
 	}
 
 	getMuteGroupLabel(group: number): string {
@@ -676,8 +762,10 @@ class Instance extends InstanceBase<ModuleTypes> {
 		/**
 		 * Register listeners
 		 */
-		this.client.on(MessageCode.ParamValue, () => {
+		this.client.on(MessageCode.ParamValue, (data) => {
+			this.handleParamChange(data?.name);
 			this.checkFeedbacks("ChannelMute");
+			this.checkFeedbacks("ChannelSendMutedByMain");
 			this.checkFeedbacks("ChannelSelect");
 			this.checkFeedbacks("ChannelSolo");
 			this.checkFeedbacks("ChannelGate");
@@ -686,6 +774,7 @@ class Instance extends InstanceBase<ModuleTypes> {
 			this.checkFeedbacks("ChannelLimiter");
 			this.checkFeedbacks("ChannelLink");
 			this.checkFeedbacks("ChannelLevel");
+			this.checkFeedbacks("ChannelLevelValue");
 			this.checkFeedbacks("ChannelPan");
 			this.checkFeedbacks("MuteGroupState");
 			this.checkFeedbacks("ProjectFilterStatus");
@@ -702,6 +791,9 @@ class Instance extends InstanceBase<ModuleTypes> {
 		});
 
 		this.client.on(MessageCode.ZLIB, () => {
+			this.syncMainMuteCache();
+			this.checkFeedbacks("ChannelMute");
+			this.checkFeedbacks("ChannelSendMutedByMain");
 			this.checkFeedbacks("ChannelSelect");
 			this.checkFeedbacks("ChannelInputRouting");
 			this.checkFeedbacks("MuteGroupState");
@@ -719,6 +811,7 @@ class Instance extends InstanceBase<ModuleTypes> {
 		/**
 		 * Update Companion with console states
 		 */
+		this.syncMainMuteCache();
 		this.setVariableValues(this.#getConsoleVariableValues());
 
 		const channels = generateChannelSelectEntries(this.client.channelCounts);
@@ -739,6 +832,7 @@ class Instance extends InstanceBase<ModuleTypes> {
 			setInterval(() => {
 				this.setVariableValues(this.#getConsoleVariableValues());
 				this.checkFeedbacks("ChannelIconImage");
+				this.checkFeedbacks("ChannelName");
 			}, 1000),
 		);
 

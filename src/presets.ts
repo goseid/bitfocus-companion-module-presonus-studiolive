@@ -2,6 +2,7 @@ import type { CompanionPresetDefinitions, CompanionPresetSection, DropdownChoice
 import { combineRgb } from "@companion-module/base";
 import type { GeneratedChannelActions } from "./actions/channels";
 import type { FeedbackDefinitions } from "./feedbacks";
+import generateAuxMixPresets from "./auxMixPresets";
 import type Instance from "./index";
 
 export default function generatePreset(
@@ -139,5 +140,10 @@ export default function generatePreset(
 		},
 	];
 
-	return { structure, presets };
+	const auxMixes = generateAuxMixPresets.call(this, channels);
+
+	return {
+		structure: [...structure, ...auxMixes.structure],
+		presets: { ...presets, ...auxMixes.presets },
+	};
 }

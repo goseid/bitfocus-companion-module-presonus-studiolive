@@ -131,7 +131,7 @@ export default function generateActions_channels(
                 mixSelectOptions
             ],
             callback: withChannelSelector((action, context, channel) => {
-                this.client.mute(channel)
+                this.setChannelMute(channel, "on")
             }),
         },
         unmute: {
@@ -141,7 +141,7 @@ export default function generateActions_channels(
                 mixSelectOptions
             ],
             callback: withChannelSelector((action, context, channel) => {
-                this.client.unmute(channel)
+                this.setChannelMute(channel, "off")
             }),
         },
         toggleMute: {
@@ -150,7 +150,7 @@ export default function generateActions_channels(
                 channelSelectOptions,
                 mixSelectOptions
             ], callback: withChannelSelector((action, context, channel) => {
-                this.client.toggleMute(channel)
+                this.setChannelMute(channel, "toggle")
             }),
         },
         mute_smooth: {
@@ -163,7 +163,7 @@ export default function generateActions_channels(
             ], callback: withChannelSelector((action, context, channel) => {
                 const currentLevel = this.getChannelLevel(channel) ?? 0
                 this.setChannelLevel(channel, 0, <number>action.options.transition).then(() => {
-                    this.client.mute(channel)
+                    this.setChannelMute(channel, "on")
                     return this.setChannelLevel(channel, currentLevel)
                 })
             }),
@@ -179,7 +179,7 @@ export default function generateActions_channels(
                 const currentLevel = this.getChannelLevel(channel) ?? 0
 
                 this.setChannelLevel(channel, 0, 0).then(() => {
-                    this.client.unmute(channel)
+                    this.setChannelMute(channel, "off")
                     return this.setChannelLevel(channel, currentLevel, <number>action.options.transition)
                 })
             }),

@@ -210,6 +210,23 @@ export default function generateFeedback(
             })
         },
 
+        ChannelSendMutedByMain: {
+            type: 'boolean',
+            name: 'Send muted by main mute',
+            description: 'Whether a channel is muted in a mix because it is muted in the main mix. The console flashes the mute button for this',
+            defaultStyle: {
+                color: combineRgb(255, 255, 255),
+                bgcolor: combineRgb(102, 0, 0),
+            },
+            options: [
+                channelSelectOptions,
+                mixSelectOptions
+            ],
+            callback: withChannelSelector((feedback, context, channel) => {
+                return this.isSendMutedByMain(channel)
+            })
+        },
+
         ChannelSelect: {
             type: 'boolean',
             name: 'Select status',
@@ -442,6 +459,58 @@ export default function generateFeedback(
             callback: withChannelSelector((feedback, context, channel) => {
                 return compareNumber(this.getChannelPan(channel), Number(feedback.options.pan), feedback.options.comparator)
             })
+        },
+
+        ChannelName: {
+            type: 'value',
+            name: 'Channel name',
+            description: 'The name of a channel or mix, for use in a local variable',
+            options: [
+                channelSelectOptions
+            ],
+            callback: (feedback) => {
+                const channel = extractChannelSelector(feedback.options)
+                if (!channel) return ''
+
+                const label = channels.find((choice) => choice.id === feedback.options.channel)?.label
+                return this.getChannelName(channel) || label || ''
+            }
+        },
+
+        ChannelLevelValue: {
+            type: 'value',
+            name: 'Channel level',
+            description: 'The level of a channel, or of its send to a mix, for use in a local variable',
+            options: [
+                channelSelectOptions,
+                mixSelectOptions,
+                {
+                    label: 'Format',
+                    type: 'dropdown',
+                    id: 'format',
+                    default: 'text',
+                    choices: [
+                        { id: 'text', label: 'Text (-6.0 dB)' },
+                        { id: 'db', label: 'Number (dB)' },
+                        { id: 'percent', label: 'Number (%)' },
+                    ],
+                },
+            ],
+            callback: (feedback) => {
+                const channel = extractChannelSelector(feedback.options)
+                if (!channel) return ''
+
+                switch (feedback.options.format) {
+                    case 'db':
+                        return this.linearLevelToDb(this.getChannelLevel(channel))
+                    case 'percent': {
+                        const level = this.getChannelLevel(channel)
+                        return level === null ? null : Math.round(level * 10) / 10
+                    }
+                    default:
+                        return this.getChannelLevelText(channel)
+                }
+            }
         },
 
         MuteGroupState: {
