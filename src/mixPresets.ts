@@ -1,8 +1,10 @@
 import type {
 	CompanionPresetDefinitions,
+	CompanionPresetFeedbackStyleOverride,
 	CompanionPresetGroup,
 	CompanionPresetSection,
 	DropdownChoice,
+	SomeButtonGraphicsElement,
 } from "@companion-module/base";
 import { combineRgb } from "@companion-module/base";
 import type { ChannelTypes } from "@featherbear/presonus-studiolive-api";
@@ -21,6 +23,50 @@ const BUS_TYPES: ChannelTypes[] = ["AUX", "SUB", "MAIN"];
 /** Returns which feed the main mix */
 const MAIN_RETURN_TYPES: ChannelTypes[] = ["RETURN", "FXRETURN"];
 const SUBGROUP_TYPES: ChannelTypes[] = ["SUB"];
+
+const TEXT_ELEMENT_IDS = ["name", "level", "mixname"];
+const WHITE = combineRgb(255, 255, 255);
+
+/**
+ * Three lines of text over a background: what the button controls, its level, and which mix it belongs to.
+ * Positions and sizes are percentages of the button, and text sizes are percentages of the line's height
+ */
+const layout = (background: number, name: string): SomeButtonGraphicsElement[] => {
+	const line = (id: string, text: string, y: number, height: number, shrink: boolean): SomeButtonGraphicsElement => ({
+		type: "text",
+		id,
+		name: id === "mixname" ? "Mix" : id === "level" ? "Level" : "Name",
+		text,
+		x: 0,
+		y,
+		width: 100,
+		height,
+		fontsize: 100,
+		fontsizeAllowShrink: shrink,
+		color: WHITE,
+		halign: "center",
+		valign: "center",
+	});
+
+	return [
+		{ type: "box", id: "background", name: "Background", x: 0, y: 0, width: 100, height: 100, color: background },
+		line("name", name, 0, 30, true),
+		line("level", "$(local:level)", 30, 40, false),
+		line("mixname", "$(local:mixname)", 70, 30, true),
+	];
+};
+
+/** A highlight which changes the background, and the colour of each line of text separately */
+const highlight = (background: number, text = WHITE): CompanionPresetFeedbackStyleOverride[] => [
+	{ elementId: "background", elementProperty: "color", override: background },
+	...TEXT_ELEMENT_IDS.map((elementId) => ({ elementId, elementProperty: "color", override: text })),
+];
+
+/** For a feedback which returns a style, an override names the returned property to use */
+const FLEXMIX_OVERRIDES: CompanionPresetFeedbackStyleOverride[] = [
+	{ elementId: "background", elementProperty: "color", override: "bgcolor" },
+	...TEXT_ELEMENT_IDS.map((elementId) => ({ elementId, elementProperty: "color", override: "color" })),
+];
 
 /** Use the value of one of the button's local variables for an option */
 const local = (name: string, prefix = "") => ({ isExpression: true as const, value: `${prefix}$(local:${name})` });
@@ -50,18 +96,13 @@ export default function generateMixPresets(
 
 	const presets: CompanionPresetDefinitions = {
 		[MASTER_PRESET_ID]: {
-			type: "simple",
+			type: "layered",
 			name: "Mix master level and mute",
-			style: {
-				text: "$(local:name)\\n$(local:level)",
-				size: 14,
-				color: combineRgb(255, 255, 255),
-				bgcolor: combineRgb(0, 51, 102),
-			},
+			elements: layout(combineRgb(0, 51, 102), "Master"),
 			localVariables: [
 				{ variableType: "simple", variableName: "mix", startupValue: JSON.stringify(["AUX", 1]) },
 				{ variableType: "simple", variableName: "step", startupValue: 2, headline: "Level change per click (%)" },
-				{ variableType: "feedback", variableName: "name", feedbackId: "ChannelName", options: { channel: local("mix") } },
+				{ variableType: "feedback", variableName: "mixname", feedbackId: "ChannelName", options: { channel: local("mix") } },
 				{
 					variableType: "feedback",
 					variableName: "level",
@@ -82,28 +123,25 @@ export default function generateMixPresets(
 					// The standard background of an aux mix's buttons follows its Flexmix mode
 					feedbackId: "FlexmixModeColour",
 					options: { channel: local("mix") },
+					styleOverrides: FLEXMIX_OVERRIDES,
 				},
 				{
 					feedbackId: "ChannelMute",
 					options: { channel: local("mix"), mix: "" },
-					style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) },
+					styleOverrides: highlight(combineRgb(255, 0, 0)),
 				},
 			],
 		},
 		[SEND_PRESET_ID]: {
-			type: "simple",
+			type: "layered",
 			name: "Send level and mute",
-			style: {
-				text: "$(local:name)\\n$(local:level)",
-				size: 14,
-				color: combineRgb(255, 255, 255),
-				bgcolor: combineRgb(0, 0, 0),
-			},
+			elements: layout(combineRgb(0, 0, 0), "$(local:name)"),
 			localVariables: [
 				{ variableType: "simple", variableName: "source", startupValue: JSON.stringify(["LINE", 1]) },
 				{ variableType: "simple", variableName: "mix", startupValue: JSON.stringify(["AUX", 1]) },
 				{ variableType: "simple", variableName: "step", startupValue: 2, headline: "Level change per click (%)" },
 				{ variableType: "feedback", variableName: "name", feedbackId: "ChannelName", options: { channel: local("source") } },
+				{ variableType: "feedback", variableName: "mixname", feedbackId: "ChannelName", options: { channel: local("mix") } },
 				{
 					variableType: "feedback",
 					variableName: "level",
@@ -124,17 +162,18 @@ export default function generateMixPresets(
 					// The standard background of an aux mix's buttons follows its Flexmix mode
 					feedbackId: "FlexmixModeColour",
 					options: { channel: local("mix") },
+					styleOverrides: FLEXMIX_OVERRIDES,
 				},
 				{
 					feedbackId: "ChannelMute",
 					options: { channel: local("source"), mix: local("mix") },
-					style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) },
+					styleOverrides: highlight(combineRgb(255, 0, 0)),
 				},
 				{
 					// The console flashes the mute button in this case, a darker red stands in for that here
 					feedbackId: "ChannelSendMutedByMain",
 					options: { channel: local("source"), mix: local("mix") },
-					style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(102, 0, 0) },
+					styleOverrides: highlight(combineRgb(102, 0, 0)),
 				},
 			],
 		},
@@ -142,18 +181,19 @@ export default function generateMixPresets(
 
 	// A source in the main mix: its own fader and mute
 	presets[MAIN_SOURCE_PRESET_ID] = {
-		type: "simple",
+		type: "layered",
 		name: "Channel level and mute",
-		style: {
-			text: "$(local:name)\\n$(local:level)",
-			size: 14,
-			color: combineRgb(255, 255, 255),
-			bgcolor: combineRgb(0, 0, 0),
-		},
+			elements: layout(combineRgb(0, 0, 0), "$(local:name)"),
 		localVariables: [
 			{ variableType: "simple", variableName: "source", startupValue: JSON.stringify(["LINE", 1]) },
 			{ variableType: "simple", variableName: "step", startupValue: 2, headline: "Level change per click (%)" },
 			{ variableType: "feedback", variableName: "name", feedbackId: "ChannelName", options: { channel: local("source") } },
+			{
+				variableType: "feedback",
+				variableName: "mixname",
+				feedbackId: "ChannelName",
+				options: { channel: JSON.stringify(["MAIN", 1]) },
+			},
 			{
 				variableType: "feedback",
 				variableName: "level",
@@ -173,7 +213,7 @@ export default function generateMixPresets(
 			{
 				feedbackId: "ChannelMute",
 				options: { channel: local("source"), mix: "" },
-				style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) },
+				styleOverrides: highlight(combineRgb(255, 0, 0)),
 			},
 		],
 	};
