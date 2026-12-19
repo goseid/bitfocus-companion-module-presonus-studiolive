@@ -81,7 +81,7 @@ export default function generateMixPresets(
 				{
 					feedbackId: "ChannelMute",
 					options: { channel: local("mix"), mix: "" },
-					style: { color: combineRgb(0, 0, 0), bgcolor: combineRgb(255, 0, 0) },
+					style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) },
 				},
 			],
 		},
@@ -118,7 +118,7 @@ export default function generateMixPresets(
 				{
 					feedbackId: "ChannelMute",
 					options: { channel: local("source"), mix: local("mix") },
-					style: { color: combineRgb(0, 0, 0), bgcolor: combineRgb(255, 0, 0) },
+					style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) },
 				},
 				{
 					// The console flashes the mute button in this case, a darker red stands in for that here
@@ -163,7 +163,7 @@ export default function generateMixPresets(
 			{
 				feedbackId: "ChannelMute",
 				options: { channel: local("source"), mix: "" },
-				style: { color: combineRgb(0, 0, 0), bgcolor: combineRgb(255, 0, 0) },
+				style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) },
 			},
 		],
 	};

@@ -197,7 +197,7 @@ export default function generateFeedback(
             name: 'Mute status',
             description: 'Mute status of a channel',
             defaultStyle: {
-                color: combineRgb(0, 0, 0),
+                color: combineRgb(255, 255, 255),
                 bgcolor: combineRgb(255, 0, 0),
             },
             options: [

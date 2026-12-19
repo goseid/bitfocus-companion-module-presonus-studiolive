@@ -55,7 +55,7 @@ export default function generatePreset(
 						mix: "",
 					},
 					style: {
-						color: combineRgb(0, 0, 0),
+						color: combineRgb(255, 255, 255),
 						bgcolor: combineRgb(255, 0, 0),
 					},
 				},
