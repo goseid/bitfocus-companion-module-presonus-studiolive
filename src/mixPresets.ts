@@ -11,24 +11,28 @@ import { parseChannelChoice } from "./util/channelUtils";
 
 const MASTER_PRESET_ID = "aux_mix_master";
 const SEND_PRESET_ID = "aux_mix_send";
+const MAIN_SOURCE_PRESET_ID = "main_mix_source";
 
 /** Sources which every aux mix can take */
 const INPUT_TYPES: ChannelTypes[] = ["LINE"];
 const RETURN_TYPES: ChannelTypes[] = ["RETURN", "FXRETURN", "TALKBACK"];
 /** Sources which only feed an aux mix when it is in Matrix mode */
 const BUS_TYPES: ChannelTypes[] = ["AUX", "SUB", "MAIN"];
+/** Returns which feed the main mix */
+const MAIN_RETURN_TYPES: ChannelTypes[] = ["RETURN", "FXRETURN"];
+const SUBGROUP_TYPES: ChannelTypes[] = ["SUB"];
 
 /** Use the value of one of the button's local variables for an option */
 const local = (name: string, prefix = "") => ({ isExpression: true as const, value: `${prefix}$(local:${name})` });
 
 /**
- * Rotary presets for working on an aux mix from a surface with encoders:
+ * Rotary presets for working on the main mix or an aux mix from a surface with encoders:
  * turning changes a level, and pressing toggles the mute.
  *
  * Two template presets are shared by every button. Each one gets told which mix (and source) it is for through its
  * local variables, so a button can be repointed by editing those rather than every action and feedback
  */
-export default function generateAuxMixPresets(
+export default function generateMixPresets(
 	this: Instance,
 	channels: DropdownChoice[],
 ): { structure: CompanionPresetSection[]; presets: CompanionPresetDefinitions } {
@@ -126,6 +130,44 @@ export default function generateAuxMixPresets(
 		},
 	};
 
+	// A source in the main mix: its own fader and mute
+	presets[MAIN_SOURCE_PRESET_ID] = {
+		type: "simple",
+		name: "Channel level and mute",
+		style: {
+			text: "$(local:name)\\n$(local:level)",
+			size: 14,
+			color: combineRgb(255, 255, 255),
+			bgcolor: combineRgb(0, 0, 0),
+		},
+		localVariables: [
+			{ variableType: "simple", variableName: "source", startupValue: JSON.stringify(["LINE", 1]) },
+			{ variableType: "simple", variableName: "step", startupValue: 2, headline: "Level change per click (%)" },
+			{ variableType: "feedback", variableName: "name", feedbackId: "ChannelName", options: { channel: local("source") } },
+			{
+				variableType: "feedback",
+				variableName: "level",
+				feedbackId: "ChannelLevelValue",
+				options: { channel: local("source"), mix: "", format: "text" },
+			},
+		],
+		steps: [
+			{
+				down: [{ actionId: "toggleMute", options: { channel: local("source"), mix: "" } }],
+				up: [],
+				rotate_left: [adjustLevel("source", "", "-")],
+				rotate_right: [adjustLevel("source", "", "")],
+			},
+		],
+		feedbacks: [
+			{
+				feedbackId: "ChannelMute",
+				options: { channel: local("source"), mix: "" },
+				style: { color: combineRgb(0, 0, 0), bgcolor: combineRgb(255, 0, 0) },
+			},
+		],
+	};
+
 	const sources = channels.flatMap((choice) => {
 		const selector = parseChannelChoice(String(choice.id));
 		if (!selector) return [];
@@ -147,7 +189,47 @@ export default function generateAuxMixPresets(
 		];
 	});
 
-	const structure: CompanionPresetSection[] = sources
+	const mainSourceGroup = (id: string, name: string, types: ChannelTypes[]): CompanionPresetGroup[] => {
+		const templateValues = sources
+			.filter((source) => types.includes(source.type))
+			.map((source) => ({ name: source.name, value: source.id }));
+		if (templateValues.length === 0) return [];
+
+		return [
+			{
+				id: `main_mix_${id}`,
+				type: "template",
+				name,
+				presetId: MAIN_SOURCE_PRESET_ID,
+				templateVariableName: "source",
+				templateValues,
+			},
+		];
+	};
+
+	const mainSections: CompanionPresetSection[] = sources
+		.filter((source) => source.type === "MAIN")
+		.map((main) => ({
+			id: "main_mix",
+			name: `${main.name} mix`,
+			description: "Rotary buttons: turn to change the level, press to toggle the mute",
+			keywords: ["main", "mix", "rotary", "fader"],
+			definitions: [
+				{
+					id: "main_mix_master",
+					type: "template",
+					name: "Mix master",
+					presetId: MASTER_PRESET_ID,
+					templateVariableName: "mix",
+					templateValues: [{ name: `${main.name} master`, value: main.id }],
+				},
+				...mainSourceGroup("inputs", "Input channels", INPUT_TYPES),
+				...mainSourceGroup("returns", "Returns", MAIN_RETURN_TYPES),
+				...mainSourceGroup("subgroups", "Subgroups", SUBGROUP_TYPES),
+			],
+		}));
+
+	const auxSections: CompanionPresetSection[] = sources
 		.filter((source) => source.type === "AUX")
 		.map((mix) => {
 			const sectionId = `aux_mix_${parseChannelChoice(mix.id)?.channel}`;
@@ -198,5 +280,5 @@ export default function generateAuxMixPresets(
 			};
 		});
 
-	return { structure, presets };
+	return { structure: [...mainSections, ...auxSections], presets };
 }
