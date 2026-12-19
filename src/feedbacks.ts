@@ -384,6 +384,29 @@ export default function generateFeedback(
             })
         },
 
+        FlexmixModeColour: {
+            type: 'advanced',
+            name: 'Aux Flexmix mode colour',
+            description: 'Colours the button by the Flexmix mode of an aux mix, as the console does: amber for Aux, blue for Subgroup, green for Matrix',
+            options: [
+                channelSelectOptions
+            ],
+            affectedProperties: ['bgcolor', 'color'],
+
+            callback: withChannelSelector((feedback, context, channel) => {
+                switch (this.getFlexmixMode(channel)) {
+                    case 'aux':
+                        return { bgcolor: combineRgb(248, 171, 75), color: combineRgb(0, 0, 0) }
+                    case 'subgroup':
+                        return { bgcolor: combineRgb(137, 173, 219), color: combineRgb(0, 0, 0) }
+                    case 'matrix':
+                        return { bgcolor: combineRgb(125, 197, 105), color: combineRgb(0, 0, 0) }
+                    default:
+                        return {}
+                }
+            })
+        },
+
         ChannelIconImage: {
             type: 'advanced',
             name: 'Channel icon image',

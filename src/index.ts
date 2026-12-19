@@ -441,6 +441,18 @@ class Instance extends InstanceBase<ModuleTypes> {
 		return !!this.client.getMute(selector) && !!this.client.getMute(main);
 	}
 
+	/**
+	 * The Flexmix mode of an aux mix, or null for anything which is not an aux mix
+	 */
+	getFlexmixMode(selector: ChannelSelector): "aux" | "subgroup" | "matrix" | null {
+		if (selector.type !== "AUX" || selector.mixType) return null;
+		// The console reports the mode as a position in its list of three: Aux, Subgroup, Matrix
+		const mode = this.getNumericState(`${parseChannelString(selector)}/busmode`);
+		if (mode === null || Number.isNaN(mode)) return null;
+		if (mode < 0.25) return "aux";
+		return mode < 0.75 ? "subgroup" : "matrix";
+	}
+
 	getMuteGroupLabel(group: number): string {
 		return this.client.state.get(`mutegroup.mutegroup${group}username`) || `Mute Group ${group}`;
 	}
@@ -783,6 +795,7 @@ class Instance extends InstanceBase<ModuleTypes> {
 
 		this.client.on(MessageCode.ParamChars, () => {
 			this.checkFeedbacks("ChannelColour");
+			this.checkFeedbacks("FlexmixModeColour");
 			this.checkFeedbacks("ChannelIconImage");
 		});
 
@@ -833,6 +846,7 @@ class Instance extends InstanceBase<ModuleTypes> {
 				this.setVariableValues(this.#getConsoleVariableValues());
 				this.checkFeedbacks("ChannelIconImage");
 				this.checkFeedbacks("ChannelName");
+				this.checkFeedbacks("FlexmixModeColour");
 			}, 1000),
 		);
 

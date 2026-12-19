@@ -79,6 +79,11 @@ export default function generateMixPresets(
 			],
 			feedbacks: [
 				{
+					// The standard background of an aux mix's buttons follows its Flexmix mode
+					feedbackId: "FlexmixModeColour",
+					options: { channel: local("mix") },
+				},
+				{
 					feedbackId: "ChannelMute",
 					options: { channel: local("mix"), mix: "" },
 					style: { color: combineRgb(255, 255, 255), bgcolor: combineRgb(255, 0, 0) },
@@ -115,6 +120,11 @@ export default function generateMixPresets(
 				},
 			],
 			feedbacks: [
+				{
+					// The standard background of an aux mix's buttons follows its Flexmix mode
+					feedbackId: "FlexmixModeColour",
+					options: { channel: local("mix") },
+				},
 				{
 					feedbackId: "ChannelMute",
 					options: { channel: local("source"), mix: local("mix") },
