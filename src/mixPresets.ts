@@ -24,14 +24,28 @@ const BUS_TYPES: ChannelTypes[] = ["AUX", "SUB", "MAIN"];
 const MAIN_RETURN_TYPES: ChannelTypes[] = ["RETURN", "FXRETURN"];
 const SUBGROUP_TYPES: ChannelTypes[] = ["SUB"];
 
-/** The text sits between a level meter on the left edge and a gain reduction meter on the right edge */
-const TEXT_X = 8;
-const TEXT_WIDTH = 84;
+/**
+ * The coloured part of a button is a rounded panel, like a button on the console, with black either side of it so
+ * neighbouring buttons on a wide surface do not run together. Everything is a percentage of the button.
+ *
+ * The meters sit in the black either side of the panel, close to it so they read as belonging to this button
+ * rather than to its neighbour: level on the left, gain reduction on the right
+ */
+const PANEL_WIDTH = 80;
+const PANEL_X = (100 - PANEL_WIDTH) / 2;
+const PANEL_CORNER_RADIUS = 20;
+const GAUGE_WIDTH = 5;
+/** The gap between the panel and a meter */
+const GAUGE_GAP = 1;
+const LEFT_GAUGE_X = PANEL_X - GAUGE_GAP - GAUGE_WIDTH;
+const RIGHT_GAUGE_X = PANEL_X + PANEL_WIDTH + GAUGE_GAP;
+const TEXT_X = PANEL_X;
+const TEXT_WIDTH = PANEL_WIDTH;
 const REDUCTION_RANGE_DB = 20;
 const GAUGE = {
 	type: "gauge",
 	y: 5,
-	width: 5,
+	width: GAUGE_WIDTH,
 	height: 90,
 	orientation: "vertical",
 	roundedEnds: false,
@@ -81,7 +95,17 @@ const layout = (background: number, name: string): SomeButtonGraphicsElement[] =
 	});
 
 	return [
-		{ type: "box", id: "background", name: "Background", x: 0, y: 0, width: 100, height: 100, color: background },
+		{
+			type: "box",
+			id: "background",
+			name: "Background",
+			x: PANEL_X,
+			y: 0,
+			width: PANEL_WIDTH,
+			height: 100,
+			color: background,
+			cornerRadius: PANEL_CORNER_RADIUS,
+		},
 		line("name", name, 0, 30, true),
 		line("level", "$(local:level)", 30, 40, false),
 		line("mixname", "$(local:mixname)", 70, 30, true),
@@ -90,7 +114,7 @@ const layout = (background: number, name: string): SomeButtonGraphicsElement[] =
 			...GAUGE,
 			id: "meter",
 			name: "Level meter",
-			x: 1,
+			x: LEFT_GAUGE_X,
 			value: { isExpression: true, value: "$(local:meter)" },
 			min: -60,
 			max: 0,
@@ -107,7 +131,7 @@ const layout = (background: number, name: string): SomeButtonGraphicsElement[] =
 			...GAUGE,
 			id: "reduction",
 			name: "Gain reduction meter",
-			x: 94,
+			x: RIGHT_GAUGE_X,
 			value: { isExpression: true, value: "0 - $(local:reduction)" },
 			min: -REDUCTION_RANGE_DB,
 			max: 0,
