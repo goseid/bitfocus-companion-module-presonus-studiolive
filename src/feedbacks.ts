@@ -3,6 +3,7 @@ import { combineRgb } from '@companion-module/base';
 
 import { parseChannelString, type ChannelSelector } from '@featherbear/presonus-studiolive-api';
 import type Instance from './index';
+import type { MeterPoint, ReductionStage } from './util/meters';
 import { compareNumber, generateComparatorOption, generateLinearLevelOption, generateOnOffToggleOption, generatePanOption } from './util/actionsUtils';
 import {
     extractChannelSelector,
@@ -497,6 +498,58 @@ export default function generateFeedback(
 
                 const label = channels.find((choice) => choice.id === feedback.options.channel)?.label
                 return this.getChannelName(channel) || label || ''
+            }
+        },
+
+        ChannelMeterLevel: {
+            type: 'value',
+            name: 'Channel meter level',
+            description: 'The live signal level of a channel or mix in dB, where 0 is full scale, for use in a local variable. Needs metering enabled in the connection settings',
+            options: [
+                channelSelectOptions,
+                {
+                    label: 'Measured',
+                    type: 'dropdown',
+                    id: 'point',
+                    default: 'input',
+                    choices: [
+                        { id: 'input', label: 'At the input' },
+                        { id: 'output', label: 'After processing' },
+                        { id: 'postfader', label: 'After the fader (input channels only)' },
+                    ],
+                },
+            ],
+            callback: (feedback) => {
+                const channel = extractChannelSelector(feedback.options)
+                if (!channel) return null
+
+                return this.meters.getLevelDb(channel, feedback.options.point as MeterPoint)
+            }
+        },
+
+        ChannelGainReduction: {
+            type: 'value',
+            name: 'Channel gain reduction',
+            description: 'How much the dynamics of a channel or mix are turning it down, in dB, for use in a local variable. Needs metering enabled in the connection settings',
+            options: [
+                channelSelectOptions,
+                {
+                    label: 'From',
+                    type: 'dropdown',
+                    id: 'stage',
+                    default: 'compressor',
+                    choices: [
+                        { id: 'compressor', label: 'Compressor' },
+                        { id: 'gate', label: 'Gate' },
+                        { id: 'all', label: 'All dynamics' },
+                    ],
+                },
+            ],
+            callback: (feedback) => {
+                const channel = extractChannelSelector(feedback.options)
+                if (!channel) return null
+
+                return this.meters.getReductionDb(channel, feedback.options.stage as ReductionStage)
             }
         },
 

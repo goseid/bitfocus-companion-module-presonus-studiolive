@@ -20,6 +20,7 @@ import { InstanceBase, InstanceStatus, Regex } from "@companion-module/base";
 
 import DEFAULTS from "./defaults";
 import type ConfigType from "./types/Config";
+import { MeterStore } from "./util/meters";
 import type { VariableEntry } from "./types/Variables";
 
 import generateActions_channels from "./actions/channels";
@@ -87,6 +88,7 @@ class Instance extends InstanceBase<ModuleTypes> {
 	levelTransitionTimers: Map<string, NodeJS.Timeout>;
 	/** The last known main mute of each input channel, to spot when one changes */
 	mainMuteCache: Map<string, boolean> = new Map();
+	meters = new MeterStore();
 
 	constructor(internal: unknown) {
 		super(internal);
@@ -748,6 +750,37 @@ class Instance extends InstanceBase<ModuleTypes> {
 	#__disconnect() {
 		this.#__resetIntervals();
 		this.client?.close?.();
+		this.meters.reset();
+	}
+
+	/**
+	 * Ask the console for its meter stream, and pass changes on to the meter feedbacks at a steady rate
+	 */
+	async #startMetering(interval: number): Promise<void> {
+		const client = this.client;
+		const subscribe = async () => {
+			client.meterUnsubscribe();
+			await client.meterSubscribe();
+			client.meteringClient?.on("message", (frame: Buffer) => this.meters.handleFrame(frame));
+		};
+		await subscribe();
+
+		let seenFrames = this.meters.frames;
+		let quietFor = 0;
+		this.intervals.push(
+			setInterval(() => {
+				if (this.meters.takeChanged()) this.checkFeedbacks("ChannelMeterLevel", "ChannelGainReduction");
+
+				// The console forgets the subscription when the connection drops, so ask again if the stream stops
+				if (this.meters.frames !== seenFrames) {
+					seenFrames = this.meters.frames;
+					quietFor = 0;
+				} else if ((quietFor += interval) >= 5000) {
+					quietFor = 0;
+					subscribe().catch((e) => this.log("warn", `Could not subscribe to meters: ${e?.message ?? e}`));
+				}
+			}, interval),
+		);
 	}
 
 	async reconnect(config: ConfigType) {
@@ -922,6 +955,11 @@ class Instance extends InstanceBase<ModuleTypes> {
 			});
 		}
 
+		if (config.metering) {
+			const interval = Math.min(1000, Math.max(50, Number(config.meterInterval) || 100));
+			await this.#startMetering(interval);
+		}
+
 		this.updateStatus(InstanceStatus.Ok);
 	}
 
@@ -973,7 +1011,7 @@ class Instance extends InstanceBase<ModuleTypes> {
 	getConfigFields(): SomeCompanionConfigField[] {
 		const fields:
 			| {
-					[k in keyof ConfigType]: Omit<SomeCompanionConfigField, "id"> & { default?; regex? };
+					[k in keyof ConfigType]: Omit<SomeCompanionConfigField, "id"> & { default?; regex?; min?; max?; tooltip? };
 			  }
 			| {
 					[K: string]: Omit<CompanionInputFieldStaticText, "id">;
@@ -1013,6 +1051,21 @@ class Instance extends InstanceBase<ModuleTypes> {
 				label: "",
 				default: "current_scene=presets.loaded_scene_title;current_project=presets.loaded_project_title",
 				width: 12,
+			},
+			metering: {
+				type: "checkbox",
+				label: "Enable metering",
+				tooltip: "Receive signal levels and gain reduction from the console, for the meter feedbacks and presets",
+				width: 4,
+				default: false,
+			},
+			meterInterval: {
+				type: "number",
+				label: "Meter update interval (50 - 1000 ms)",
+				width: 8,
+				default: 100,
+				min: 50,
+				max: 1000,
 			},
 		};
 
